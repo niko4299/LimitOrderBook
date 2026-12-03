@@ -9,6 +9,10 @@ class FakeOrderStore : public IOrderStore {
             orders.push_back(order);
         }
 
+        std::optional<std::shared_ptr<Order>> get(std::string_view order_id) override {
+            return std::nullopt;
+        }
+
         std::vector<std::shared_ptr<Order>> get_all() override {
             return stored_orders;
         }
@@ -829,8 +833,9 @@ TEST_F(OrderBookFixture, TestOrdersAreReleased){
 
 TEST_F(OrderBookFixture, TestRestoreOrders){
     auto order_repository = std::make_shared<FakeOrderStore>();
-    order_repository->stored_orders.push_back(std::make_shared<Order>("limit_id","f_instrument","test_user",10,100,Side::BUY, OrderParams::GTC, OrderType::LIMIT, time(0)));
-    order_repository->stored_orders.push_back(std::make_shared<Order>("stop_id","f_instrument","test_user",10,1100,1100,Side::BUY,OrderParams::STOP, OrderType::LIMIT, time(0)));
+    order_repository->stored_orders.push_back(std::make_shared<Order>("limit_id","eth","test_user",10,100,Side::BUY, OrderParams::GTC, OrderType::LIMIT, time(0)));
+    order_repository->stored_orders.push_back(std::make_shared<Order>("stop_id","eth","test_user",10,1100,1100,Side::BUY,OrderParams::STOP, OrderType::LIMIT, time(0)));
+    order_repository->stored_orders.push_back(std::make_shared<Order>("other_id","btc","test_user",10,100,Side::BUY, OrderParams::GTC, OrderType::LIMIT, time(0)));
 
     auto orderbook = std::make_unique<OrderBook>("eth",1000.0,order_repository,_trade_repository);
 

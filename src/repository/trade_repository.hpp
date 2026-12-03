@@ -25,7 +25,7 @@ class TradeRepository : public ITradeStore{
 
         std::vector<Trade> get_all_trades();
 
-        std::optional<Trade> get_trade_by_primary_key(std::string&& buyer_id, std::string&& seller_id, std::time_t timestamp);
+        std::vector<Trade> get_trades_of_day(std::string_view instrument, std::int64_t timestamp_ms);
 
         bool run_query(std::string&& query);
 
@@ -38,12 +38,17 @@ class TradeRepository : public ITradeStore{
 
     private:
     
+        const CassPrepared* prepare(const char* query);
+
+        std::vector<Trade> execute(CassStatement* statement);
+
         CassCluster* _cluster;
         CassSession* _session;
+        CassUuidGen* _uuid_gen;
         uint32_t _batch_size;
         std::unique_ptr<RingBuffer<Trade>> _ring_buffer;
         const CassPrepared* _prepared_insert_query;
         const char* _query_all = "SELECT * FROM orderbook.trades";
-        const CassPrepared* _prepared_select_by_primary_key_query;
+        const CassPrepared* _prepared_select_by_day_query;
         std::jthread _thread; 
 };

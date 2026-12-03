@@ -6,6 +6,7 @@
 #include<optional>
 #include<algorithm>
 #include<vector>
+#include<chrono>
 
 #include "../data_structures/limit.hpp"
 #include "../data_structures/order.hpp"
@@ -102,7 +103,7 @@ class OrderBook final{
 
         std::vector<SnapshotLimit> get_snapshot_asks();
 
-        std::string_view _instrument;
+        std::string _instrument;
         float _market_price;
         std::uint64_t _sequence{0};
         RBTree<std::shared_ptr<Limit>, LimitComparator> _ask_limits{LimitComparator{true}};

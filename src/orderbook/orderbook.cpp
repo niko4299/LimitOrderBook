@@ -8,6 +8,10 @@ OrderBook::OrderBook(std::string_view instrument, float market_price, std::share
 
      auto orders = order_repository->get_all();
      for(auto& order: orders){
+        if(order->get_instrument() != _instrument){
+            continue;
+        }
+
         order->set_sequence(++_sequence);
         if(order->has_param(OrderParams::STOP)){
             add_stop_order(order, order->is_buy() ? _bid_stop_orders : _ask_stop_orders);
@@ -462,7 +466,7 @@ void OrderBook::set_market_price(float price) {
 void OrderBook::handle_trade(std::shared_ptr<Order>& recieved_order, std::shared_ptr<Order>& orderbook_entry, float volume, float price){
         Trade trade;
 
-        trade.timestamp = time(0);
+        trade.timestamp_ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count();
         trade.instrument = _instrument;
         if(recieved_order->is_buy()){
             trade.buyer_id = recieved_order->get_user_id();

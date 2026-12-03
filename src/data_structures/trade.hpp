@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <ctime>
 
@@ -15,5 +16,6 @@ struct Trade{
     std::string instrument;
     float volume;
     float price;
-    std::time_t timestamp;
+    std::int64_t timestamp_ms;
+    std::string trade_id;
 };
