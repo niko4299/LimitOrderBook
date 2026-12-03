@@ -25,6 +25,10 @@ add_executable(test_orderbook test_orderbook.cpp)
 add_test(${test_prefix}test_orderbook test_orderbook)
 target_link_libraries(test_orderbook data_structures gtest gmock orderbook)
 
+add_executable(test_mapper test_mapper.cpp)
+add_test(${test_prefix}test_mapper test_mapper)
+target_link_libraries(test_mapper data_structures simdjson gtest gmock)
+
 add_executable(test_ringbuffer test_ringbuffer.cpp)
 add_test(${test_prefix}test_ringbuffer test_ringbuffer)
 target_link_libraries(test_ringbuffer gtest gmock Threads::Threads)
