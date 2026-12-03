@@ -135,9 +135,12 @@ void OrderBook::remove_limit_order(std::shared_ptr<Order> orderbook_entry) {
 }
 
 bool OrderBook::match_order(std::shared_ptr<Order>& order, RBTree<std::shared_ptr<Limit>, LimitComparator>& limits) {
-    const bool is_aon = order->has_param(OrderParams::AON);
     const bool is_buy = order->is_buy();
     const auto order_type = order->get_type();
+    if (order->has_param(OrderParams::AON) && !can_fill_order(order, limits)) {
+        return false;
+    }
+
     std::vector<std::shared_ptr<Limit>> filled_limits;
     std::vector<std::shared_ptr<Order>> changed_orders;
     Defer remove_filled_limits([&](){
@@ -154,10 +157,6 @@ bool OrderBook::match_order(std::shared_ptr<Order>& order, RBTree<std::shared_pt
     for (auto it = limits.begin(); it.valid(); it++) {
         auto& opposite_limit = *it;
 
-        if (is_aon && opposite_limit->get_active_volume() < order->get_qty()) {
-            continue;
-        }
-
         auto cross_price = calculate_cross_price(order, opposite_limit, order_type, is_buy);
         if(!cross_price.has_value()){
             break;
@@ -170,6 +169,30 @@ bool OrderBook::match_order(std::shared_ptr<Order>& order, RBTree<std::shared_pt
 
         if (order->get_qty() == 0) {
             return true;
+        }
+    }
+
+    return false;
+}
+
+bool OrderBook::can_fill_order(const std::shared_ptr<Order>& order, RBTree<std::shared_ptr<Limit>, LimitComparator>& limits) {
+    auto remaining_qty = order->get_qty();
+
+    for (auto it = limits.begin(); it.valid(); it++) {
+        auto& opposite_limit = *it;
+        if (!calculate_cross_price(order, opposite_limit, order->get_type(), order->is_buy()).has_value()) {
+            return false;
+        }
+
+        for (auto curr_order = opposite_limit->_head; curr_order; curr_order = curr_order->_next) {
+            if (curr_order->has_param(OrderParams::AON) && curr_order->get_qty() > remaining_qty) {
+                continue;
+            }
+
+            remaining_qty -= std::min(curr_order->get_qty(), remaining_qty);
+            if (remaining_qty == 0) {
+                return true;
+            }
         }
     }
 
@@ -213,10 +236,14 @@ void OrderBook::resolve_orders(std::shared_ptr<Order>& curr_order,
     auto order_qty = order->get_qty();
     auto before_trade = order_qty;
 
+    if (curr_order->has_param(OrderParams::AON) && curr_order_qty > order_qty) {
+        return;
+    }
+
     if (curr_order_qty >= order_qty) {
         curr_order->decrease_qty(order_qty);
         order->fill();
-    } else if (!order->has_param(OrderParams::AON)) {
+    } else {
         order->decrease_qty(curr_order_qty);
         curr_order->fill();
     }

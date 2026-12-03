@@ -584,6 +584,86 @@ TEST_F(OrderBookFixture, TestAONOrderRests){
     ASSERT_EQ(_orderbook->get_bids().size(), 1);
 }
 
+TEST_F(OrderBookFixture, TestAONOrderFillsAcrossLevels){
+    auto first_sell_order = std::make_shared<Order>("sell_id_1","f_instrument","test_user",5,100,Side::SELL, OrderParams::GTC, OrderType::LIMIT, time(0));
+    _orderbook->add_order(std::move(first_sell_order));
+
+    auto second_sell_order = std::make_shared<Order>("sell_id_2","f_instrument","test_user",5,101,Side::SELL, OrderParams::GTC, OrderType::LIMIT, time(0));
+    _orderbook->add_order(std::move(second_sell_order));
+
+    auto buy_order = std::make_shared<Order>("buy_id","f_instrument","test_user",10,101,Side::BUY, OrderParams::AON, OrderType::LIMIT, time(0));
+    ASSERT_EQ(_orderbook->add_order(std::move(buy_order)), OrderStatus::MATCHED);
+
+    ASSERT_EQ(_trade_repository->trades.size(), 2);
+    ASSERT_EQ(_orderbook->get_asks().size(), 0);
+    ASSERT_EQ(_orderbook->get_bids().size(), 0);
+}
+
+TEST_F(OrderBookFixture, TestAONOrderWaitsForFullQuantity){
+    auto sell_order = std::make_shared<Order>("sell_id","f_instrument","test_user",5,100,Side::SELL, OrderParams::GTC, OrderType::LIMIT, time(0));
+    _orderbook->add_order(std::move(sell_order));
+
+    auto buy_order = std::make_shared<Order>("buy_id","f_instrument","test_user",10,100,Side::BUY, OrderParams::AON, OrderType::LIMIT, time(0));
+    ASSERT_EQ(_orderbook->add_order(std::move(buy_order)), OrderStatus::ACCEPTED);
+
+    ASSERT_EQ(_trade_repository->trades.size(), 0);
+    ASSERT_EQ(_orderbook->get_bids().size(), 1);
+    ASSERT_EQ(_orderbook->get_asks().size(), 1);
+}
+
+TEST_F(OrderBookFixture, TestRestingAONOrderIsNotPartiallyFilled){
+    auto buy_order = std::make_shared<Order>("buy_id","f_instrument","test_user",10,100,Side::BUY, OrderParams::AON, OrderType::LIMIT, time(0));
+    _orderbook->add_order(std::move(buy_order));
+
+    auto first_sell_order = std::make_shared<Order>("sell_id_1","f_instrument","test_user",4,100,Side::SELL, OrderParams::GTC, OrderType::LIMIT, time(0));
+    ASSERT_EQ(_orderbook->add_order(std::move(first_sell_order)), OrderStatus::ACCEPTED);
+
+    ASSERT_EQ(_trade_repository->trades.size(), 0);
+    ASSERT_FLOAT_EQ(_orderbook->get_bids()[0]->get_qty(), 10);
+    ASSERT_EQ(_orderbook->get_asks().size(), 1);
+
+    auto second_sell_order = std::make_shared<Order>("sell_id_2","f_instrument","test_user",10,100,Side::SELL, OrderParams::GTC, OrderType::LIMIT, time(0));
+    ASSERT_EQ(_orderbook->add_order(std::move(second_sell_order)), OrderStatus::MATCHED);
+
+    ASSERT_EQ(_trade_repository->trades.size(), 1);
+    ASSERT_FLOAT_EQ(_trade_repository->trades[0].volume, 10);
+    ASSERT_EQ(_orderbook->get_bids().size(), 0);
+    ASSERT_EQ(_orderbook->get_asks().size(), 1);
+}
+
+TEST_F(OrderBookFixture, TestAONOrderSkipsLargerRestingAONOrder){
+    auto aon_sell_order = std::make_shared<Order>("sell_id_1","f_instrument","test_user",10,100,Side::SELL, OrderParams::AON, OrderType::LIMIT, time(0));
+    _orderbook->add_order(std::move(aon_sell_order));
+
+    auto sell_order = std::make_shared<Order>("sell_id_2","f_instrument","test_user",5,100,Side::SELL, OrderParams::GTC, OrderType::LIMIT, time(0));
+    _orderbook->add_order(std::move(sell_order));
+
+    auto buy_order = std::make_shared<Order>("buy_id","f_instrument","test_user",5,100,Side::BUY, OrderParams::AON, OrderType::LIMIT, time(0));
+    ASSERT_EQ(_orderbook->add_order(std::move(buy_order)), OrderStatus::MATCHED);
+
+    ASSERT_EQ(_trade_repository->trades.size(), 1);
+    ASSERT_EQ(_trade_repository->trades[0].seller_order_id, "sell_id_2");
+
+    auto asks = _orderbook->get_asks();
+    ASSERT_EQ(asks.size(), 1);
+    ASSERT_EQ(asks[0]->get_id(), "sell_id_1");
+    ASSERT_FLOAT_EQ(asks[0]->get_qty(), 10);
+}
+
+TEST_F(OrderBookFixture, TestFOKOrderFillsAcrossLevels){
+    auto first_sell_order = std::make_shared<Order>("sell_id_1","f_instrument","test_user",5,100,Side::SELL, OrderParams::GTC, OrderType::LIMIT, time(0));
+    _orderbook->add_order(std::move(first_sell_order));
+
+    auto second_sell_order = std::make_shared<Order>("sell_id_2","f_instrument","test_user",5,101,Side::SELL, OrderParams::GTC, OrderType::LIMIT, time(0));
+    _orderbook->add_order(std::move(second_sell_order));
+
+    auto buy_order = std::make_shared<Order>("buy_id","f_instrument","test_user",10,101,Side::BUY, OrderParams::FOK, OrderType::LIMIT, time(0));
+    ASSERT_EQ(_orderbook->add_order(std::move(buy_order)), OrderStatus::MATCHED);
+
+    ASSERT_EQ(_trade_repository->trades.size(), 2);
+    ASSERT_EQ(_orderbook->get_asks().size(), 0);
+}
+
 TEST_F(OrderBookFixture, TestIOCOrderCancelsRemainder){
     auto sell_order = std::make_shared<Order>("sell_id","f_instrument","test_user",5,100,Side::SELL, OrderParams::GTC, OrderType::LIMIT, time(0));
     _orderbook->add_order(std::move(sell_order));

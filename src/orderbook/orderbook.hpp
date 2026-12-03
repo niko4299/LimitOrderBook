@@ -4,6 +4,7 @@
 #include<string>
 #include<memory>
 #include<optional>
+#include<algorithm>
 #include<vector>
 
 #include "../data_structures/limit.hpp"
@@ -69,6 +70,8 @@ class OrderBook final{
         void unregister_order(const std::shared_ptr<Order>& order);
 
         bool match_order(std::shared_ptr<Order>& order,RBTree<std::shared_ptr<Limit>, LimitComparator>& limits);
+
+        bool can_fill_order(const std::shared_ptr<Order>& order, RBTree<std::shared_ptr<Limit>, LimitComparator>& limits);
 
         void set_market_price(float price);
 
