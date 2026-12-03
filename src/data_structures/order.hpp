@@ -86,6 +86,8 @@ class Order final {
 
         std::uint64_t get_sequence() const;
 
+        std::shared_ptr<Order> clone();
+
         void set_limit_parent(std::shared_ptr<Limit>& limit);
 
         std::shared_ptr<Limit> get_limit_parent();

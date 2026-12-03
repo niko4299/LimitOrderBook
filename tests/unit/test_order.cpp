@@ -92,6 +92,29 @@ TEST_F(OrderFixture, TestHasParam){
   }
 }
 
+TEST_F(OrderFixture, TestClone){
+  order->decrease_qty(0.5);
+  order->set_sequence(7);
+  auto cloned_order = order->clone();
+
+  ASSERT_NE(cloned_order, order);
+  ASSERT_EQ(cloned_order->get_id(), order->get_id());
+  ASSERT_EQ(cloned_order->get_instrument(), order->get_instrument());
+  ASSERT_EQ(cloned_order->get_user_id(), order->get_user_id());
+  ASSERT_EQ(cloned_order->get_timestamp(), order->get_timestamp());
+  ASSERT_FLOAT_EQ(cloned_order->get_initial_qty(), 100.5);
+  ASSERT_FLOAT_EQ(cloned_order->get_qty(), 100);
+  ASSERT_FLOAT_EQ(cloned_order->get_price(), 1100.02);
+  ASSERT_FLOAT_EQ(cloned_order->get_stop_price(), 1100.02);
+  ASSERT_EQ(cloned_order->get_sequence(), 7);
+  ASSERT_TRUE(cloned_order->has_param(OrderParams::STOP));
+
+  order->cancel();
+  order->fill();
+  ASSERT_FALSE(cloned_order->is_cancelled());
+  ASSERT_FLOAT_EQ(cloned_order->get_qty(), 100);
+}
+
 TEST_F(OrderFixture, TestGetType){
   ASSERT_EQ(order->get_type(), OrderType::LIMIT);
 }

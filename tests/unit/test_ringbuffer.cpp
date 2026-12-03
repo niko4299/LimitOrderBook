@@ -42,6 +42,37 @@ TEST_F(RingBufferTest, InsertPopMultiSaftey) {
     EXPECT_EQ(sum, test_sum);
 }
 
+TEST_F(RingBufferTest, MultipleProducers) {
+    std::size_t producers = 4;
+    std::size_t pushes_per_producer = 10000;
+    std::uint64_t test_sum = 0;
+
+    std::thread consumer([&](){
+        for(std::size_t i = 0; i < producers * pushes_per_producer; i++){
+            int n;
+            while(!_ringbuffer->pop(n)){
+            }
+            test_sum += n;
+        }
+    });
+
+    std::vector<std::thread> threads;
+    for(std::size_t producer = 0; producer < producers; producer++){
+        threads.emplace_back([&, producer](){
+            for(std::size_t i = 0; i < pushes_per_producer; i++){
+                _ringbuffer->push(static_cast<int>(producer + 1));
+            }
+        });
+    }
+
+    for(auto& thread : threads){
+        thread.join();
+    }
+    consumer.join();
+
+    EXPECT_EQ(test_sum, pushes_per_producer * (1 + 2 + 3 + 4));
+}
+
 TEST_F(RingBufferTest, FillToCapacity) {
     for(std::size_t i = 0; i < _capacity; i++){
         _ringbuffer->push(static_cast<int>(i));

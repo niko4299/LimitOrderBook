@@ -58,7 +58,7 @@ OrderRepository::~OrderRepository() {
 }
 
 void OrderRepository::enqueue(std::shared_ptr<Order>& order) const {
-    _ring_buffer->push(order);
+    _ring_buffer->push(order->clone());
 }
 
 void OrderRepository::process_messages(std::stop_token s){
