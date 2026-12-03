@@ -1,4 +1,6 @@
 #include <gtest/gtest.h>
+#include <random>
+#include <set>
 
 #include "../../src/storage/rbtree.hpp"
 
@@ -356,6 +358,7 @@ TEST_F(RBTreeFixture, TestForwardIterator){
       ASSERT_EQ(value,expected_values[i]);
       i++;
     }
+    ASSERT_EQ(i,expected_values.size());
 
     i = 0;
     for(auto it = rbtree.begin(); it != rbtree.end();it++){
@@ -363,12 +366,13 @@ TEST_F(RBTreeFixture, TestForwardIterator){
       i++;
     }
 
-    ASSERT_EQ(i,expected_values.size() - 1);
-    i = expected_values.size()-1;
-    for(auto it = rbtree.end(); it != rbtree.begin();it--){
-      ASSERT_EQ(*it,expected_values[i]);
+    ASSERT_EQ(i,expected_values.size());
+    for(auto it = rbtree.end(); it != rbtree.begin();){
+      it--;
       i--;
-    } 
+      ASSERT_EQ(*it,expected_values[i]);
+    }
+    ASSERT_EQ(i,0);
 }
 
 TEST_F(RBTreeFixture, TestReverseIterator){
@@ -385,12 +389,13 @@ TEST_F(RBTreeFixture, TestReverseIterator){
       i++;
     }
 
-    ASSERT_EQ(i,expected_values.size() - 1);
-    i = expected_values.size()-1;
-    for(auto it = rbtree.rend(); it != rbtree.rbegin();it--){
-      ASSERT_EQ(*it,expected_values[i]);
+    ASSERT_EQ(i,expected_values.size());
+    for(auto it = rbtree.rend(); it != rbtree.rbegin();){
+      it--;
       i--;
-    } 
+      ASSERT_EQ(*it,expected_values[i]);
+    }
+    ASSERT_EQ(i,0);
 }
 
 
@@ -407,7 +412,7 @@ TEST_F(RBTreeFixture, TestLowerBound){
     number = 2600;
     ASSERT_EQ(*rbtree.lower_bound(number),2800);
     number = 5000;
-    ASSERT_EQ(*rbtree.lower_bound(number),3000);
+    ASSERT_TRUE(rbtree.lower_bound(number) == rbtree.end());
     number = 100;
     ASSERT_EQ(*rbtree.lower_bound(number),500);
 }
@@ -425,7 +430,7 @@ TEST_F(RBTreeFixture, TestUperBound){
     number = 2600;
     ASSERT_EQ(*rbtree.upper_bound(number),2800);
     number = 5000;
-    ASSERT_EQ(*rbtree.upper_bound(number),3000);
+    ASSERT_TRUE(rbtree.upper_bound(number) == rbtree.end());
     number = 100;
     ASSERT_EQ(*rbtree.upper_bound(number),500);
 }
@@ -453,13 +458,13 @@ TEST_F(RBTreeFixture, TestRange){
     {
         auto range_iterators = rbtree.range(2800,7000);
         int i = 0;
-        std::vector<int> expected_numbers{2800,3000,4000};
+        std::vector<int> expected_numbers{2800,3000,4000,6000};
         for(auto it = range_iterators.first; it != range_iterators.second; it++){
-        
+
           ASSERT_EQ(*it,expected_numbers[i]);
           i++;
         }
-        ASSERT_EQ(i,3);
+        ASSERT_EQ(i,4);
     }
 
     // Between out of bound value and existing
@@ -479,13 +484,103 @@ TEST_F(RBTreeFixture, TestRange){
     {
         auto range_iterators = rbtree.range(-1000,7000);
         int i = 0;
-        std::vector<int> expected_numbers{500,1500,1780,2000,2800,3000,4000};
+        std::vector<int> expected_numbers{500,1500,1780,2000,2800,3000,4000,6000};
         for(auto it = range_iterators.first; it != range_iterators.second; it++){
-        
+
           ASSERT_EQ(*it,expected_numbers[i]);
           i++;
         }
-        ASSERT_EQ(i,7);
+        ASSERT_EQ(i,8);
+    }
+}
+
+TEST_F(RBTreeFixture, TestIteratorSingleElement){
+    rbtree.insert(42);
+
+    int i = 0;
+    for(auto& value: rbtree){
+      ASSERT_EQ(value,42);
+      i++;
+    }
+    ASSERT_EQ(i,1);
+    ASSERT_EQ(*rbtree.begin(),42);
+    ASSERT_EQ(*rbtree.rbegin(),42);
+}
+
+TEST_F(RBTreeFixture, TestIteratorPastEnd){
+    rbtree.insert(1);
+    rbtree.insert(2);
+
+    auto it = rbtree.end();
+    it++;
+    ASSERT_TRUE(it == rbtree.end());
+    ASSERT_FALSE(it.valid());
+    it--;
+    ASSERT_EQ(*it,2);
+
+    auto reverse_it = rbtree.rend();
+    reverse_it++;
+    ASSERT_TRUE(reverse_it == rbtree.rend());
+    reverse_it--;
+    ASSERT_EQ(*reverse_it,1);
+}
+
+TEST_F(RBTreeFixture, TestClearResetsIterators){
+    rbtree.insert(1);
+    rbtree.insert(2);
+    rbtree.clear();
+
+    ASSERT_EQ(rbtree.size(),0);
+    ASSERT_TRUE(rbtree.begin() == rbtree.end());
+    ASSERT_FALSE(rbtree.first().has_value());
+    ASSERT_FALSE(rbtree.last().has_value());
+
+    rbtree.insert(3);
+    ASSERT_EQ(rbtree.first(),3);
+    ASSERT_EQ(rbtree.last(),3);
+}
+
+TEST_F(RBTreeFixture, TestRemoveOnlyElement){
+    rbtree.insert(5);
+    rbtree.remove(5);
+
+    ASSERT_EQ(rbtree.size(),0);
+    ASSERT_FALSE(rbtree.first().has_value());
+    ASSERT_FALSE(rbtree.last().has_value());
+    ASSERT_TRUE(rbtree.begin() == rbtree.end());
+}
+
+TEST_F(RBTreeFixture, TestRandomInsertRemoveMatchesSet){
+    std::mt19937 rng(42);
+    std::uniform_int_distribution<int> distribution(0,200);
+    std::set<int> expected_values;
+
+    for(int i = 0; i < 5000; i++){
+      auto number = distribution(rng);
+      if(rng() % 3 == 0){
+        ASSERT_EQ(rbtree.remove(number), expected_values.erase(number) == 1);
+      }else{
+        rbtree.insert(number);
+        expected_values.insert(number);
+      }
+
+      ASSERT_EQ(rbtree.size(), expected_values.size());
+
+      auto it = rbtree.begin();
+      for(auto& value: expected_values){
+        ASSERT_TRUE(it.valid());
+        ASSERT_EQ(*it,value);
+        it++;
+      }
+      ASSERT_TRUE(it == rbtree.end());
+
+      if(expected_values.empty()){
+        ASSERT_FALSE(rbtree.first().has_value());
+        ASSERT_FALSE(rbtree.last().has_value());
+      }else{
+        ASSERT_EQ(rbtree.first(),*expected_values.begin());
+        ASSERT_EQ(rbtree.last(),*expected_values.rbegin());
+      }
     }
 }
 

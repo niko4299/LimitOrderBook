@@ -52,7 +52,7 @@ class Limit final {
 
     public:
         std::shared_ptr<Order> _head{};
-        std::shared_ptr<Order> _tail{};
+        Order* _tail{};
 
     private:
         friend class boost::serialization::access;

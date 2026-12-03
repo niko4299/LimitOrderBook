@@ -102,8 +102,8 @@ void Order::set_limit_parent(std::shared_ptr<Limit>& limit) {
     _parent = limit;
 }
 
-std::shared_ptr<Limit>& Order::get_limit_parent() {
-    return _parent;
+std::shared_ptr<Limit> Order::get_limit_parent() {
+    return _parent.lock();
 }
 
 void Order::increase_qty(float delta_qty) {
@@ -173,7 +173,19 @@ void Order::set_expire_time(uint64_t time_unix){
 
 
 bool Order::has_param(OrderParams param) const {
-    return static_cast<std::uint64_t>(_params) & static_cast<std::uint64_t>(param);
+    return (static_cast<std::uint64_t>(_params) & static_cast<std::uint64_t>(param)) == static_cast<std::uint64_t>(param);
+}
+
+void Order::remove_params(OrderParams params) {
+    _params = static_cast<OrderParams>(static_cast<std::uint64_t>(_params) & ~static_cast<std::uint64_t>(params));
+}
+
+void Order::set_sequence(std::uint64_t sequence) {
+    _sequence = sequence;
+}
+
+std::uint64_t Order::get_sequence() const {
+    return _sequence;
 }
 
 bool Order::operator==(const Order& other) {

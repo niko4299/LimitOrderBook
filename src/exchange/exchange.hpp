@@ -10,6 +10,8 @@
 #include<chrono>
 
 #include "../orderbook/orderbook.hpp"
+#include "../repository/order_repository.hpp"
+#include "../repository/trade_repository.hpp"
 #include "../utils/thread_pool.hpp"
 #include "../data_structures/enums.hpp"
 #include "../utils/time.hpp"

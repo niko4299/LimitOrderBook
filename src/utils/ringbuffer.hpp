@@ -9,7 +9,7 @@ class RingBuffer final {
 
     public:
 
-        RingBuffer(std::size_t capacity): _capacity{capacity}, _data(std::make_unique<T[]>(capacity)) {
+        RingBuffer(std::size_t capacity): _capacity{capacity + 1}, _data(std::make_unique<T[]>(capacity + 1)) {
             _read_pos.store(0);
             _write_pos.store(0);
         }
@@ -23,6 +23,10 @@ class RingBuffer final {
             while(true){
                 write_pos = _write_pos.load(std::memory_order_relaxed);
                 next_write_pos = write_pos + 1;
+                if(next_write_pos == _capacity){
+                    next_write_pos = 0;
+                }
+
                 if (next_write_pos == _read_pos_cache) {
                     _read_pos_cache = _read_pos.load(std::memory_order_acquire);
                     if (next_write_pos != _read_pos_cache) {
@@ -34,10 +38,6 @@ class RingBuffer final {
             }
 
             _data[write_pos] = T(std::forward<Arg>(value));
-            
-            if(next_write_pos == _capacity){
-                next_write_pos = 0;
-            }
 
             _write_pos.store(next_write_pos, std::memory_order_release);
             return; 

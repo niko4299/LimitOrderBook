@@ -80,7 +80,7 @@ TEST_F(OrderFixture, TestHasParam){
     order->set_params(OrderParams::IOC);
     ASSERT_FALSE(order->has_param(OrderParams::AON));
     ASSERT_TRUE(order->has_param(OrderParams::IOC));
-    ASSERT_TRUE(order->has_param(OrderParams::FOK));
+    ASSERT_FALSE(order->has_param(OrderParams::FOK));
   }
 
 
@@ -88,7 +88,7 @@ TEST_F(OrderFixture, TestHasParam){
     order->set_params(OrderParams::AON);
     ASSERT_TRUE(order->has_param(OrderParams::AON));
     ASSERT_FALSE(order->has_param(OrderParams::IOC));
-    ASSERT_TRUE(order->has_param(OrderParams::FOK));
+    ASSERT_FALSE(order->has_param(OrderParams::FOK));
   }
 }
 

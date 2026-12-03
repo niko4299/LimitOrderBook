@@ -16,35 +16,44 @@ protected:
 };
 
 TEST_F(RingBufferTest, InsertPopMultiSaftey) {
-    std::vector<std::jthread> threads;
     std::vector<int> test_vector = {4,5,7,2,6,7,8,9};
+    int rounds = 1000;
     int sum = 0;
-
-    for (auto i : test_vector){
-        threads.push_back(std::jthread([&](int n){ _ringbuffer->push(n); }, i));
-        sum += i;
-    }
-
     int test_sum = 0;
 
-    for(std::size_t i = 0; i < test_vector.size(); i++){
-        threads.push_back(std::jthread([&](){  
+    std::thread consumer([&](){
+        for(std::size_t i = 0; i < rounds * test_vector.size(); i++){
             int n;
-            while(true){
-                if(_ringbuffer->pop(n)){
-                    break;
-                }
+            while(!_ringbuffer->pop(n)){
             }
             test_sum += n;
-            })
-        );
+        }
+    });
+
+    for(int round = 0; round < rounds; round++){
+        for (auto i : test_vector){
+            _ringbuffer->push(i);
+            sum += i;
+        }
     }
 
-    for (auto& elem : threads){
-        elem.join();
-    }
+    consumer.join();
 
     EXPECT_EQ(sum, test_sum);
+}
+
+TEST_F(RingBufferTest, FillToCapacity) {
+    for(std::size_t i = 0; i < _capacity; i++){
+        _ringbuffer->push(static_cast<int>(i));
+    }
+
+    int value;
+    for(std::size_t i = 0; i < _capacity; i++){
+        ASSERT_TRUE(_ringbuffer->pop(value));
+        ASSERT_EQ(value, static_cast<int>(i));
+    }
+
+    ASSERT_FALSE(_ringbuffer->pop(value));
 }
 
 int main(int argc, char** argv) {

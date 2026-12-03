@@ -8,8 +8,9 @@
 
 #include "../data_structures/trade.hpp"
 #include "../utils/ringbuffer.hpp"
+#include "stores.hpp"
 
-class TradeRepository{
+class TradeRepository : public ITradeStore{
     
     public:
         TradeRepository(std::string&& hosts, uint32_t batch_size, std::size_t ringbuffer_size);
@@ -28,7 +29,7 @@ class TradeRepository{
 
         bool run_query(std::string&& query);
 
-        void enqueue(Trade& trade) const;
+        void enqueue(Trade& trade) const override;
         
         TradeRepository(TradeRepository const &) = delete;
         TradeRepository(TradeRepository &&) = delete;

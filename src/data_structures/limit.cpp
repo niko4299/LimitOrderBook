@@ -80,5 +80,6 @@ void Limit::serialize(Archive &a, const unsigned version){
 }
 
 void Limit::clear() {
-    _head = _tail = nullptr;
+    _head = nullptr;
+    _tail = nullptr;
 }

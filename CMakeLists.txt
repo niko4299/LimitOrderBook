@@ -16,16 +16,37 @@ set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} -pthread")
 
 include(FetchContent)
 include(ExternalProject)
-find_package(Boost 1.74.0 COMPONENTS system filesystem serialization thread REQUIRED)
+
+option(LOB_CORE_ONLY "Build only the order book core and its tests" OFF)
+
+if(LOB_CORE_ONLY)
+    find_package(Boost 1.74.0 COMPONENTS serialization REQUIRED)
+else()
+    find_package(Boost 1.74.0 COMPONENTS system filesystem serialization thread REQUIRED)
+endif()
 
 add_subdirectory(src/storage)
 add_subdirectory(src/data_structures)
-add_subdirectory(src/exchange)
 add_subdirectory(src/orderbook)
-add_subdirectory(src/repository)
-add_subdirectory(src/server)
-add_subdirectory(src/utils)
+if(NOT LOB_CORE_ONLY)
+    add_subdirectory(src/exchange)
+    add_subdirectory(src/repository)
+    add_subdirectory(src/server)
+    add_subdirectory(src/utils)
+endif()
 add_subdirectory(tests)
+
+FetchContent_Declare(
+  googletest
+  GIT_REPOSITORY https://github.com/google/googletest.git
+  GIT_TAG        v1.13.0
+)
+
+if(LOB_CORE_ONLY)
+    FetchContent_MakeAvailable(googletest)
+    enable_testing()
+    return()
+endif()
 
 set(ROCKSDB_ROOT ${PROJECT_BINARY_DIR}/rocksdb)
 ExternalProject_Add(
@@ -61,12 +82,6 @@ set(UUID_INCLUDE_DIR ${UUID_ROOT}/include)
 target_include_directories(utils INTERFACE ${UUID_INCLUDE_DIR}/gsl)
 target_include_directories(utils INTERFACE ${UUID_INCLUDE_DIR})
 add_dependencies(utils uuid)
-
-FetchContent_Declare(
-  googletest
-  GIT_REPOSITORY https://github.com/google/googletest.git
-  GIT_TAG        v1.13.0
-)
 
 set(Seastar_TESTING OFF CACHE BOOL "" FORCE)
 set(Seastar_API_LEVEL 6 CACHE STRING "" FORCE)
