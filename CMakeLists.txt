@@ -42,8 +42,15 @@ FetchContent_Declare(
   GIT_TAG        v1.13.0
 )
 
+FetchContent_Declare(
+    simdjson
+    GIT_REPOSITORY "https://github.com/simdjson/simdjson"
+    GIT_TAG v3.6.4
+    GIT_SHALLOW ON
+)
+
 if(LOB_CORE_ONLY)
-    FetchContent_MakeAvailable(googletest)
+    FetchContent_MakeAvailable(googletest simdjson)
     enable_testing()
     return()
 endif()
@@ -64,6 +71,7 @@ ExternalProject_Add(
     PREFIX            ${SCYLLA_DRIVER_ROOT}
     INSTALL_DIR       ${SCYLLA_DRIVER_ROOT}
     GIT_REPOSITORY "https://github.com/scylladb/cpp-driver.git"
+    GIT_TAG 2.16.2b
 )
 
 set(SCYLLA_DRIVER_INCLUDE_DIR ${SCYLLA_DRIVER_ROOT}/src/scylladriver/include)
@@ -90,20 +98,13 @@ set(Seastar_CXX_FLAGS -Wno-error)
 FetchContent_Declare(
     seastar
     GIT_REPOSITORY https://github.com/scylladb/seastar
-    GIT_SHALLOW ON
+    GIT_TAG ddda333e388bd2c37628008b536536639eb6d20a
     GIT_SUBMODULES ""
     GIT_PROGRESS TRUE
     USES_TERMINAL_DOWNLOAD TRUE
     OVERRIDE_FIND_PACKAGE
     SYSTEM
     PATCH_COMMAND sed -i "s/add_subdirectory (tests/# add_subdirectory (tests/g" CMakeLists.txt
-)
-
-FetchContent_Declare(
-    simdjson
-    GIT_REPOSITORY "https://github.com/simdjson/simdjson"
-    GIT_TAG v3.6.4
-    GIT_SHALLOW ON
 )
 
 FetchContent_MakeAvailable(seastar googletest simdjson)
