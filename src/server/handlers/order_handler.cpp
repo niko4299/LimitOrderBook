@@ -7,7 +7,7 @@ seastar::future<std::unique_ptr<seastar::http::reply>> OrderHandler::CreateOrder
                 return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
         }
 
-        simdjson::padded_string json(req->content.c_str(),req->content.size()); 
+        simdjson::padded_string json(req->content.c_str(),req->content.size());
         simdjson::ondemand::document doc = _parent._parser.iterate(json);
         auto order = _parent._order_mapper.map_json_to_order(doc);
 
@@ -20,11 +20,13 @@ seastar::future<std::unique_ptr<seastar::http::reply>> OrderHandler::CreateOrder
         }
 
         order->set_id(_parent._uuid_generator.generate());
-        auto order_status = _parent._exchange->add_order(std::move(req->get_path_param(INSTRUMENT_KEY)), std::move(order));
-        
-        rep->write_body("json", seastar::json::stream_object(SeastarOrderInfoJson(order->get_id(), order_status)));
-        
-        return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
+        auto order_id = order->get_id();
+
+        return _parent._exchange->add_order(req->get_path_param(INSTRUMENT_KEY), std::move(order)).then([order_id = std::move(order_id), rep = std::move(rep)](OrderStatus order_status) mutable {
+                rep->write_body("json", seastar::json::stream_object(SeastarOrderInfoJson(order_id, order_status)));
+
+                return std::move(rep);
+        });
 }
 
 OrderHandler::GetOrderHandler::GetOrderHandler(OrderHandler& parent): _parent{parent} {}
@@ -38,7 +40,7 @@ seastar::future<std::unique_ptr<seastar::http::reply>> OrderHandler::GetOrderHan
                 return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
         }
 
-        auto order = _parent._exchange->get_order(std::move(req->get_path_param(ORDER_ID_KEY)));
+        auto order = _parent._exchange->get_order(req->get_path_param(ORDER_ID_KEY));
         if(!order.has_value()){
                 rep->set_status(seastar::http::reply::status_type::not_found);
                 return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
@@ -46,7 +48,7 @@ seastar::future<std::unique_ptr<seastar::http::reply>> OrderHandler::GetOrderHan
 
         rep->set_status(seastar::http::reply::status_type::ok);
         rep->write_body("json", seastar::json::stream_object(SeastarOrderJson(*order)));
-        
+
         return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
 
 }
@@ -57,26 +59,26 @@ seastar::future<std::unique_ptr<seastar::http::reply>> OrderHandler::CancelOrder
         if (!_parent.validate_parameter(ORDER_ID_KEY, req, rep, "invalid order parameter")){
                 return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
         }
-        
+
         if (!_parent.check_if_exchange_is_working(rep)){
                 return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
         }
-        
+
         if (!_parent.validate_instrument_parameter(INSTRUMENT_KEY, req, rep)){
                 return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
         }
 
+        return _parent._exchange->cancel_order(req->get_path_param(INSTRUMENT_KEY), req->get_path_param(ORDER_ID_KEY)).then([rep = std::move(rep)](OrderStatus order_status) mutable {
+                if(order_status == OrderStatus::NOT_FOUND){
+                        rep->set_status(seastar::http::reply::status_type::not_found);
+                }else if(order_status == OrderStatus::CANCELLED) {
+                        rep->set_status(seastar::http::reply::status_type::ok);
+                }else if(order_status == OrderStatus::REJECTED){
+                        rep->set_status(seastar::http::reply::status_type::not_acceptable);
+                }
 
-        auto order_status = _parent._exchange->cancel_order(std::move(req->get_path_param(INSTRUMENT_KEY)), std::move(req->get_path_param(ORDER_ID_KEY)));
-        if(order_status == OrderStatus::NOT_FOUND){
-                rep->set_status(seastar::http::reply::status_type::not_found);
-        }else if(order_status == OrderStatus::CANCELLED) {
-                rep->set_status(seastar::http::reply::status_type::ok);
-        }else if(order_status == OrderStatus::REJECTED){
-                rep->set_status(seastar::http::reply::status_type::not_acceptable);
-        }
-
-        return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
+                return std::move(rep);
+        });
 }
 
 OrderHandler::UpdateOrderHandler::UpdateOrderHandler(OrderHandler& parent): _parent{parent} {}
@@ -90,17 +92,19 @@ seastar::future<std::unique_ptr<seastar::http::reply>> OrderHandler::UpdateOrder
                 return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
         }
 
-        simdjson::padded_string json(req->content.c_str(),req->content.size()); 
+        simdjson::padded_string json(req->content.c_str(),req->content.size());
         simdjson::ondemand::document doc = _parent._parser.iterate(json);
         auto order = _parent._order_mapper.map_json_to_order(doc);
-        
-        auto order_status = _parent._exchange->modify_order(std::move(req->get_path_param(INSTRUMENT_KEY)), std::move(order));
-        rep->write_body("json", seastar::json::stream_object(SeastarOrderInfoJson(order->get_id(), order_status)));
-        
-        return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
+        auto order_id = order->get_id();
+
+        return _parent._exchange->modify_order(req->get_path_param(INSTRUMENT_KEY), std::move(order)).then([order_id = std::move(order_id), rep = std::move(rep)](OrderStatus order_status) mutable {
+                rep->write_body("json", seastar::json::stream_object(SeastarOrderInfoJson(order_id, order_status)));
+
+                return std::move(rep);
+        });
 }
 
-OrderHandler::OrderHandler(std::shared_ptr<Exchange>& exchange): _create_order_handler(*this), _update_order_handler(*this), _get_order_handler(*this), _cancel_order_handler(*this), _exchange{exchange}, _uuid_generator{}, _order_mapper{} {} 
+OrderHandler::OrderHandler(std::shared_ptr<Exchange> exchange): _exchange{exchange}, _uuid_generator{}, _order_mapper{} {}
 
 bool OrderHandler::validate_parameter(const seastar::sstring &parameter, std::unique_ptr<seastar::http::request> &req, std::unique_ptr<seastar::http::reply> &rep, std::string message){
         bool valid_type = req->param.exists(parameter);

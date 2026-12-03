@@ -4,15 +4,16 @@
 #include<string>
 #include<memory>
 #include<optional>
-#include<future>
-#include<chrono>
+#include<vector>
+#include<atomic>
 #include<ctime>
-#include<chrono>
+
+#include <seastar/core/future.hh>
+#include <seastar/core/gate.hh>
+#include <seastar/core/timer.hh>
 
 #include "../orderbook/orderbook.hpp"
-#include "../repository/order_repository.hpp"
-#include "../repository/trade_repository.hpp"
-#include "../utils/thread_pool.hpp"
+#include "../repository/stores.hpp"
 #include "../data_structures/enums.hpp"
 #include "../utils/time.hpp"
 
@@ -25,20 +26,19 @@ class Exchange final {
 
     public:
         Exchange(
-            std::vector<std::pair<std::string,float>>& instruments_info, 
-            std::size_t ringbuffer_size_per_instrument,
-            std::shared_ptr<OrderRepository>& order_repository, 
-            std::shared_ptr<TradeRepository>& trade_repository,
+            std::vector<std::pair<std::string,float>>& instruments_info,
+            std::shared_ptr<IOrderStore> order_repository,
+            std::shared_ptr<ITradeStore> trade_repository,
             bool ignore_working_hours = false
         );
 
-        ~Exchange();
+        ~Exchange() = default;
 
-        OrderStatus add_order(std::string_view instrument, std::shared_ptr<Order>&& order);
+        seastar::future<OrderStatus> add_order(std::string_view instrument, std::shared_ptr<Order>&& order);
 
-        OrderStatus modify_order(std::string_view instrument, std::shared_ptr<Order>&& order);
+        seastar::future<OrderStatus> modify_order(std::string_view instrument, std::shared_ptr<Order>&& order);
 
-        OrderStatus cancel_order(std::string_view instrument, std::string_view order_id);
+        seastar::future<OrderStatus> cancel_order(std::string_view instrument, std::string_view order_id);
 
         bool add_instrument(std::string_view instrument, float starting_price);
 
@@ -48,21 +48,24 @@ class Exchange final {
 
         std::optional<std::shared_ptr<Order>> get_order(std::string_view order_id);
 
-        Snapshot get_orderbook_snapshot(std::string_view instrument);
+        seastar::future<Snapshot> get_orderbook_snapshot(std::string_view instrument);
 
+        seastar::future<> check_date_orders();
+
+        seastar::future<> stop();
 
     private:
-        std::future<OrderStatus> enqueue_task(std::uint32_t& thread_id, std::function<OrderStatus(void)>&& task_function);
-       
-        void check_date_orders();
+        unsigned owner_shard(std::size_t idx);
 
-        void is_working_thread(std::stop_token s);
+        void schedule_session_event();
 
-        std::unordered_map<std::string_view, std::uint32_t> _instrument_idx{};
-        std::unordered_map<std::string_view, std::shared_ptr<OrderBook>> _instruments;
-        std::unique_ptr<ThreadPool> _thread_pool;
-        std::shared_ptr<OrderRepository> _order_repo;
-        std::shared_ptr<TradeRepository> _trade_repo;
-        std::jthread _is_working_thread;
+        void on_session_event(bool open);
+
+        std::unordered_map<std::string_view, std::size_t> _instrument_idx{};
+        std::vector<std::unique_ptr<OrderBook>> _orderbooks;
+        std::shared_ptr<IOrderStore> _order_repo;
+        std::shared_ptr<ITradeStore> _trade_repo;
+        seastar::timer<> _session_timer;
+        seastar::gate _gate;
         std::atomic<bool> _working{false};
 };

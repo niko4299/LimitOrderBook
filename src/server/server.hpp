@@ -1,6 +1,7 @@
 #include <iostream>
 #include <chrono>
 #include <memory>
+#include <vector>
 
 #include <seastar/core/seastar.hh>
 #include <seastar/core/future-util.hh>
@@ -30,19 +31,20 @@ class SeastarServer {
 
         void set_routes(seastar::httpd::routes& routes);
 
-        seastar::httpd::match_rule* create_order_route();
-        
-        seastar::httpd::match_rule* update_order_route();
+        seastar::httpd::match_rule* create_order_route(OrderHandler& order_handler);
 
-        seastar::httpd::match_rule* get_order_route();
+        seastar::httpd::match_rule* update_order_route(OrderHandler& order_handler);
 
-        seastar::httpd::match_rule* cancel_order_route();
+        seastar::httpd::match_rule* get_order_route(OrderHandler& order_handler);
 
-        seastar::httpd::match_rule* get_orderbook_snapshot_route();
+        seastar::httpd::match_rule* cancel_order_route(OrderHandler& order_handler);
+
+        seastar::httpd::match_rule* get_orderbook_snapshot_route(OrderBookInfoHandler& orderbook_info_handler);
 
         std::string _address;
         std::uint16_t _port;
-        OrderHandler _order_handler;
-        OrderBookInfoHandler _orderbook_info_handler;
+        std::shared_ptr<Exchange> _exchange;
+        std::vector<std::unique_ptr<OrderHandler>> _order_handlers;
+        std::vector<std::unique_ptr<OrderBookInfoHandler>> _orderbook_info_handlers;
         std::unique_ptr<seastar::httpd::http_server_control> _server;
 };

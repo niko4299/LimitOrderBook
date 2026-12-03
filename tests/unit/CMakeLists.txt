@@ -29,6 +29,10 @@ add_executable(test_mapper test_mapper.cpp)
 add_test(${test_prefix}test_mapper test_mapper)
 target_link_libraries(test_mapper data_structures simdjson gtest gmock)
 
+add_executable(test_time test_time.cpp)
+add_test(${test_prefix}test_time test_time)
+target_link_libraries(test_time gtest gmock)
+
 add_executable(test_ringbuffer test_ringbuffer.cpp)
 add_test(${test_prefix}test_ringbuffer test_ringbuffer)
 target_link_libraries(test_ringbuffer gtest gmock Threads::Threads)
@@ -44,5 +48,5 @@ if(NOT LOB_CORE_ONLY)
 
     add_executable(test_exchange test_exchange.cpp)
     add_test(${test_prefix}test_exchange test_exchange)
-    target_link_libraries(test_exchange exchange orderbook repository gtest gmock)
+    target_link_libraries(test_exchange exchange orderbook gtest gmock seastar)
 endif()

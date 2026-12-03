@@ -31,7 +31,7 @@ class OrderRepository : public IOrderStore{
 
         bool remove(std::string_view order_id);
 
-        std::optional<std::shared_ptr<Order>> get(std::string_view order_id);
+        std::optional<std::shared_ptr<Order>> get(std::string_view order_id) override;
 
         std::vector<std::shared_ptr<Order>> get_all() override;
 

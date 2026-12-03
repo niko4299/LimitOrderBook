@@ -7,10 +7,11 @@ seastar::future<std::unique_ptr<seastar::http::reply>> OrderBookInfoHandler::Sna
                 return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
         }
 
-        auto snapshot = _parent._exchange->get_orderbook_snapshot(req->get_path_param(INSTRUMENT_KEY));
-        rep->write_body("json", seastar::json::stream_object(SeastarSnapshotJson(snapshot)));
-        
-        return seastar::make_ready_future<std::unique_ptr<seastar::http::reply>>(std::move(rep));
+        return _parent._exchange->get_orderbook_snapshot(req->get_path_param(INSTRUMENT_KEY)).then([rep = std::move(rep)](Snapshot snapshot) mutable {
+                rep->write_body("json", seastar::json::stream_object(SeastarSnapshotJson(snapshot)));
+
+                return std::move(rep);
+        });
 }
 
 bool OrderBookInfoHandler::validate_parameter(const seastar::sstring &parameter, std::unique_ptr<seastar::http::request> &req, std::unique_ptr<seastar::http::reply> &rep, std::string message){
@@ -39,4 +40,4 @@ bool OrderBookInfoHandler::validate_instrument_parameter(const seastar::sstring 
         return true;
 }
 
-OrderBookInfoHandler::OrderBookInfoHandler(std::shared_ptr<Exchange>& exchange): _snapshot_handler(*this), _exchange{exchange} {}
+OrderBookInfoHandler::OrderBookInfoHandler(std::shared_ptr<Exchange> exchange): _exchange{exchange} {}

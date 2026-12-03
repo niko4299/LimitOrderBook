@@ -3,4 +3,4 @@ set(exchange_source_files
 )
 
 add_library(exchange STATIC ${exchange_source_files})
-target_link_libraries(exchange orderbook utils repository)
+target_link_libraries(exchange orderbook utils seastar)

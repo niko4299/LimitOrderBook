@@ -7,6 +7,8 @@
 #include <gflags/gflags.h>
 
 #include "server/server.hpp"
+#include "repository/order_repository.hpp"
+#include "repository/trade_repository.hpp"
 #include "utils/seastar_signal_catcher.hpp"
 #include "utils/file_utils.hpp"
 
@@ -49,13 +51,14 @@ int main(int argc, char** argv) {
         auto _order_repository = std::make_shared<OrderRepository>(std::move(rocks_db_dir), ring_buffer_size);
         auto _trade_repository = std::make_shared<TradeRepository>(std::move(trade_repository_address), trade_repository_batch_size, ring_buffer_size);
         auto instruments_info = read_instrument_init_data_from_file(instrument_init_file);
-        auto exchange = std::make_shared<Exchange>(instruments_info, ring_buffer_size, _order_repository, _trade_repository);
+        auto exchange = std::make_shared<Exchange>(instruments_info, _order_repository, _trade_repository);
 
         SeastarServer server{server_name, address, port, exchange};
         server.start();
 
         stop_signal.wait().get();
         server.stop().get();
+        exchange->stop().get();
         return 0;
        });
     });

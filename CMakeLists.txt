@@ -98,7 +98,7 @@ set(Seastar_CXX_FLAGS -Wno-error)
 FetchContent_Declare(
     seastar
     GIT_REPOSITORY https://github.com/scylladb/seastar
-    GIT_TAG ddda333e388bd2c37628008b536536639eb6d20a
+    GIT_TAG f3d1c5dc4227c914bb4f2dc2a43b82e4c174a5ae
     GIT_SUBMODULES ""
     GIT_PROGRESS TRUE
     USES_TERMINAL_DOWNLOAD TRUE
