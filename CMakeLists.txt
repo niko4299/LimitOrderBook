@@ -16,16 +16,44 @@ set(CMAKE_CXX_LINK_FLAGS "${CMAKE_CXX_LINK_FLAGS} -pthread")
 
 include(FetchContent)
 include(ExternalProject)
-find_package(Boost 1.74.0 COMPONENTS system filesystem serialization thread REQUIRED)
+
+option(LOB_CORE_ONLY "Build only the order book core and its tests" OFF)
+
+if(LOB_CORE_ONLY)
+    find_package(Boost 1.74.0 COMPONENTS serialization REQUIRED)
+else()
+    find_package(Boost 1.74.0 COMPONENTS system filesystem serialization thread REQUIRED)
+endif()
 
 add_subdirectory(src/storage)
 add_subdirectory(src/data_structures)
-add_subdirectory(src/exchange)
 add_subdirectory(src/orderbook)
-add_subdirectory(src/repository)
-add_subdirectory(src/server)
-add_subdirectory(src/utils)
+if(NOT LOB_CORE_ONLY)
+    add_subdirectory(src/exchange)
+    add_subdirectory(src/repository)
+    add_subdirectory(src/server)
+    add_subdirectory(src/utils)
+endif()
 add_subdirectory(tests)
+
+FetchContent_Declare(
+  googletest
+  GIT_REPOSITORY https://github.com/google/googletest.git
+  GIT_TAG        v1.13.0
+)
+
+FetchContent_Declare(
+    simdjson
+    GIT_REPOSITORY "https://github.com/simdjson/simdjson"
+    GIT_TAG v3.6.4
+    GIT_SHALLOW ON
+)
+
+if(LOB_CORE_ONLY)
+    FetchContent_MakeAvailable(googletest simdjson)
+    enable_testing()
+    return()
+endif()
 
 set(ROCKSDB_ROOT ${PROJECT_BINARY_DIR}/rocksdb)
 ExternalProject_Add(
@@ -43,6 +71,7 @@ ExternalProject_Add(
     PREFIX            ${SCYLLA_DRIVER_ROOT}
     INSTALL_DIR       ${SCYLLA_DRIVER_ROOT}
     GIT_REPOSITORY "https://github.com/scylladb/cpp-driver.git"
+    GIT_TAG 2.16.2b
 )
 
 set(SCYLLA_DRIVER_INCLUDE_DIR ${SCYLLA_DRIVER_ROOT}/src/scylladriver/include)
@@ -62,12 +91,6 @@ target_include_directories(utils INTERFACE ${UUID_INCLUDE_DIR}/gsl)
 target_include_directories(utils INTERFACE ${UUID_INCLUDE_DIR})
 add_dependencies(utils uuid)
 
-FetchContent_Declare(
-  googletest
-  GIT_REPOSITORY https://github.com/google/googletest.git
-  GIT_TAG        v1.13.0
-)
-
 set(Seastar_TESTING OFF CACHE BOOL "" FORCE)
 set(Seastar_API_LEVEL 6 CACHE STRING "" FORCE)
 set(Seastar_CXX_FLAGS -Wno-error)
@@ -75,20 +98,13 @@ set(Seastar_CXX_FLAGS -Wno-error)
 FetchContent_Declare(
     seastar
     GIT_REPOSITORY https://github.com/scylladb/seastar
-    GIT_SHALLOW ON
+    GIT_TAG f3d1c5dc4227c914bb4f2dc2a43b82e4c174a5ae
     GIT_SUBMODULES ""
     GIT_PROGRESS TRUE
     USES_TERMINAL_DOWNLOAD TRUE
     OVERRIDE_FIND_PACKAGE
     SYSTEM
     PATCH_COMMAND sed -i "s/add_subdirectory (tests/# add_subdirectory (tests/g" CMakeLists.txt
-)
-
-FetchContent_Declare(
-    simdjson
-    GIT_REPOSITORY "https://github.com/simdjson/simdjson"
-    GIT_TAG v3.6.4
-    GIT_SHALLOW ON
 )
 
 FetchContent_MakeAvailable(seastar googletest simdjson)

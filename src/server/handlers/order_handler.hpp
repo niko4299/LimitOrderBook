@@ -11,10 +11,9 @@
 #include "consts.hpp"
 
 class OrderHandler {
-  public: 
-    explicit OrderHandler(std::shared_ptr<Exchange>& exchange);
+  public:
+    explicit OrderHandler(std::shared_ptr<Exchange> exchange);
 
-  private:
     class CreateOrderHandler : public seastar::httpd::handler_base{
       public:
           explicit CreateOrderHandler(OrderHandler& parent);
@@ -51,6 +50,7 @@ class OrderHandler {
         OrderHandler& _parent;
     };
 
+  private:
     bool validate_parameter(const seastar::sstring &parameter, std::unique_ptr<seastar::http::request> &req, std::unique_ptr<seastar::http::reply> &rep, std::string message);
 
     bool validate_instrument_parameter(const seastar::sstring &parameter, std::unique_ptr<seastar::http::request> &req, std::unique_ptr<seastar::http::reply> &rep);
@@ -59,15 +59,7 @@ class OrderHandler {
 
     bool check_if_exchange_is_working(std::unique_ptr<seastar::http::reply> &rep);
 
-  public:
-
-    CreateOrderHandler _create_order_handler;
-    UpdateOrderHandler _update_order_handler;
-    GetOrderHandler _get_order_handler;
-    CancelOrderHandler _cancel_order_handler;
-  private:
-
-    std::shared_ptr<Exchange>& _exchange;
+    std::shared_ptr<Exchange> _exchange;
     UUIDGenerator _uuid_generator;
     OrderJsonOrderMapper _order_mapper;
     simdjson::ondemand::parser _parser;

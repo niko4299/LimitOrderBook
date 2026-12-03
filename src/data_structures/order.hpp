@@ -12,6 +12,7 @@
 #include <boost/archive/text_iarchive.hpp>
 #include <boost/archive/text_oarchive.hpp>
 #include <boost/serialization/shared_ptr.hpp>
+#include <boost/serialization/version.hpp>
 
 #include "enums.hpp"
 
@@ -79,9 +80,17 @@ class Order final {
 
         bool has_param(OrderParams param) const;
 
+        void remove_params(OrderParams params);
+
+        void set_sequence(std::uint64_t sequence);
+
+        std::uint64_t get_sequence() const;
+
+        std::shared_ptr<Order> clone();
+
         void set_limit_parent(std::shared_ptr<Limit>& limit);
 
-        std::shared_ptr<Limit>& get_limit_parent();
+        std::shared_ptr<Limit> get_limit_parent();
 
         std::string& get_instrument();
 
@@ -95,7 +104,7 @@ class Order final {
         bool operator!=(const Order& other);
         
     public:
-        std::shared_ptr<Order> _prev{};
+        Order* _prev{};
         std::shared_ptr<Order> _next{};
 
     private:
@@ -105,10 +114,14 @@ class Order final {
         template<class Archive>
         void serialize(Archive &a, const unsigned version){
           a & _id & _instrument & _user_id &  _timestamp & _qty & _current_qty & _price & _cancelled & _side & _type & _params & _expire_time;
+          if(version >= 1){
+            a & _stop_price;
+          }
         }
 
 
-        std::shared_ptr<Limit> _parent{};
+        std::weak_ptr<Limit> _parent{};
+        std::uint64_t _sequence{0};
         std::string _id;
         std::string _instrument;
         std::string _user_id;
@@ -125,20 +138,22 @@ class Order final {
         std::time_t _expire_time;
 };
 
+BOOST_CLASS_VERSION(Order, 1)
+
 class OrderComparator {
     
     public:
         OrderComparator(bool asc): _asc{asc} {}
 
         bool operator()(const std::shared_ptr<Order>& lhs, const std::shared_ptr<Order>& rhs) const {
-            if (lhs->get_price() == rhs->get_price()) {
-                return lhs->get_timestamp() < rhs->get_timestamp();
+            if (lhs->get_stop_price() == rhs->get_stop_price()) {
+                return lhs->get_sequence() < rhs->get_sequence();
             }
-            
+
             if(_asc){
-                return lhs->get_price() < rhs->get_price();
+                return lhs->get_stop_price() < rhs->get_stop_price();
             }else{
-                return lhs->get_price() > rhs->get_price();
+                return lhs->get_stop_price() > rhs->get_stop_price();
             }
         };
 
@@ -151,6 +166,10 @@ class DateOrderComparator {
         DateOrderComparator(bool asc): _asc{asc} {}
 
         bool operator()(const std::shared_ptr<Order>& lhs, const std::shared_ptr<Order>& rhs) const {
+            if (lhs->get_expire_time() == rhs->get_expire_time()) {
+                return lhs->get_sequence() < rhs->get_sequence();
+            }
+
             if(_asc){
                 return lhs->get_expire_time() < rhs->get_expire_time();
             }

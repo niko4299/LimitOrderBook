@@ -1,3 +1,7 @@
+#pragma once
+
+#include <functional>
+
 template <typename Function>
 class Defer {
  public:

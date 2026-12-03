@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <optional>
 #include <iostream>
+#include <utility>
 
 template<typename T>
 struct Node{
@@ -20,8 +21,8 @@ template<class RBTree>
 class ReverseRBTreeIterator{
     public:
         using ValueType = typename RBTree::ValueType;
-        using PointerType = ValueType*;
-        using RefrenceType = ValueType&;
+        using PointerType = const ValueType*;
+        using RefrenceType = const ValueType&;
 
     public:
         ReverseRBTreeIterator(Node<ValueType>* ptr, RBTree* rb_tree): m_Ptr(ptr), rb_tree(rb_tree){}
@@ -41,7 +42,7 @@ class ReverseRBTreeIterator{
 
 
         ReverseRBTreeIterator& operator--(){
-            m_Ptr = rb_tree->successor(m_Ptr);
+            m_Ptr = m_Ptr == rb_tree->get_nil() ? rb_tree->get_first_node() : rb_tree->successor(m_Ptr);
 
             return *this;
         }
@@ -73,10 +74,6 @@ class ReverseRBTreeIterator{
             return m_Ptr != other.m_Ptr;
         }
 
-        bool operator>(const ReverseRBTreeIterator& other) const{
-                        return m_Ptr->key > other.m_Ptr->key;
-        }
-
     private:
         Node<ValueType>* m_Ptr;
 
@@ -87,8 +84,8 @@ template<class RBTree>
 class ForwardRBTreeIterator{
     public:
         using ValueType = typename RBTree::ValueType;
-        using PointerType = ValueType*;
-        using RefrenceType = ValueType&;
+        using PointerType = const ValueType*;
+        using RefrenceType = const ValueType&;
 
     public:
         ForwardRBTreeIterator(Node<ValueType>* ptr,RBTree* rb_tree): m_Ptr(ptr), rb_tree(rb_tree){}
@@ -108,7 +105,7 @@ class ForwardRBTreeIterator{
 
 
         ForwardRBTreeIterator& operator--(){
-            m_Ptr = rb_tree->predecessor(m_Ptr);
+            m_Ptr = m_Ptr == rb_tree->get_nil() ? rb_tree->get_last_node() : rb_tree->predecessor(m_Ptr);
 
             return *this;
         }
@@ -140,10 +137,6 @@ class ForwardRBTreeIterator{
             return m_Ptr != other.m_Ptr;
         }
 
-        bool operator>(const ForwardRBTreeIterator& other) const{
-                        return m_Ptr->key > other.m_Ptr->key;
-        }
-
     private:
         Node<ValueType>* m_Ptr;
 
@@ -170,9 +163,29 @@ class RBTree{
 
      ~RBTree(){
         clear(_root);
-        if(!_nil){
-            delete _nil;
-        }
+        delete _nil;
+     }
+
+     RBTree(const RBTree&) = delete;
+
+     RBTree& operator=(const RBTree&) = delete;
+
+     RBTree(RBTree&& other) noexcept : RBTree(other._comparator){
+        swap(other);
+     }
+
+     RBTree& operator=(RBTree&& other) noexcept{
+        swap(other);
+        return *this;
+     }
+
+     void swap(RBTree& other) noexcept{
+        std::swap(_nil, other._nil);
+        std::swap(_root, other._root);
+        std::swap(_first, other._first);
+        std::swap(_last, other._last);
+        std::swap(_size, other._size);
+        std::swap(_comparator, other._comparator);
      }
 
      const Node<T>* get_root() noexcept{
@@ -269,9 +282,15 @@ class RBTree{
     void clear() noexcept{
         clear(_root);
         _root = _nil;
+        _first = _nil;
+        _last = _nil;
     }
 
     Node<T>* successor(Node<T>* node) noexcept {
+        if(node == _nil){
+            return _nil;
+        }
+
         if(node->right != _nil){
             return most_left(node->right);
         }
@@ -286,6 +305,10 @@ class RBTree{
     }
 
     Node<T>* predecessor(Node<T>* node) noexcept {
+        if(node == _nil){
+            return _nil;
+        }
+
         if(node->left != _nil){
             return most_right(node->left);
         }
@@ -317,7 +340,7 @@ class RBTree{
     }
 
     ForwardIterator end(){
-        return ForwardRBTreeIterator{_last, this};
+        return ForwardRBTreeIterator{_nil, this};
     }
 
     ReverseIterator rbegin(){
@@ -325,7 +348,7 @@ class RBTree{
     }
 
     ReverseIterator rend(){
-        return ReverseIterator{_first,this};
+        return ReverseIterator{_nil,this};
     }
 
     std::pair<ForwardIterator,ForwardIterator> range(T from, T to){
@@ -333,7 +356,7 @@ class RBTree{
     }
 
     ForwardIterator lower_bound(T& from){
-        auto result = _last;
+        auto result = _nil;
         auto node = _root;
 
         while(node != _nil){
@@ -349,7 +372,7 @@ class RBTree{
     }
 
     ForwardIterator upper_bound(T& to){
-        auto result = _last;
+        auto result = _nil;
         auto node = _root;
 
         while(node != _nil){
@@ -366,6 +389,14 @@ class RBTree{
 
     Node<T>* get_nil(){
             return _nil;
+        }
+
+    Node<T>* get_first_node(){
+            return _first;
+        }
+
+    Node<T>* get_last_node(){
+            return _last;
         }
     
     private:
@@ -447,18 +478,11 @@ class RBTree{
 
     constexpr void remove(Node<T>* node) noexcept {
         if(node == _first){
-            if(node->right != _nil){
-                _first = node->right;
-            }else{
-                _first = node->parent;
-            }
+            _first = successor(node);
+        }
 
-        }else if(node == _last){
-            if(node->left != _nil){
-                _last = node->left;
-            }else{
-                _last = node->parent;
-            }
+        if(node == _last){
+            _last = predecessor(node);
         }
 
 

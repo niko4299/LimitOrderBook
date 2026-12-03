@@ -16,14 +16,14 @@ class TradeRepositoryFixture : public testing::Test {
 };
 
 TEST_F(TradeRepositoryFixture, TestSave){
-    auto trade = Trade{"buyer_id","seller_id","buyer_order_id","seller_order_id","eth",100.01,150.5,time(0)};
+    auto trade = Trade{"buyer_id","seller_id","buyer_order_id","seller_order_id","eth",100.01,150.5,time(0) * 1000};
     auto saved = _trade_repository->save(trade);
 
     ASSERT_TRUE(saved);
 }
 
 TEST_F(TradeRepositoryFixture, TestGetAll){
-    auto trade = Trade{"buyer_id","seller_id","buyer_order_id","seller_order_id","eth",100.01,150.5,time(0)};
+    auto trade = Trade{"buyer_id","seller_id","buyer_order_id","seller_order_id","eth",100.01,150.5,time(0) * 1000};
     auto saved = _trade_repository->save(trade);
 
     ASSERT_TRUE(saved);
@@ -32,18 +32,25 @@ TEST_F(TradeRepositoryFixture, TestGetAll){
     ASSERT_EQ(all_trades.size(),1);
 }
 
-TEST_F(TradeRepositoryFixture, TestGetByPrimaryKey){
-    auto timestamp = time(0);
-    auto buyer_id = "buyer_id_1";
-    auto seller_id = "seller_id_1";
-    auto trade = Trade{buyer_id, seller_id,"buyer_order_id","seller_order_id","eth",100.01,150.5,timestamp};
-    auto saved = _trade_repository->save(trade);
+TEST_F(TradeRepositoryFixture, TestGetTradesOfDay){
+    std::int64_t timestamp_ms = time(0) * 1000;
+    auto trade = Trade{"buyer_id_1","seller_id_1","buyer_order_id","seller_order_id","eth",100.01,150.5,timestamp_ms};
 
-    ASSERT_TRUE(saved);
+    ASSERT_TRUE(_trade_repository->save(trade));
+    ASSERT_TRUE(_trade_repository->save(trade));
 
-    auto maybe_trade = _trade_repository->get_trade_by_primary_key(buyer_id, seller_id,timestamp);
-    ASSERT_TRUE(maybe_trade.has_value());
-    ASSERT_EQ(maybe_trade.value().buyer_id,buyer_id);
+    auto other_instrument_trade = Trade{"buyer_id_1","seller_id_1","buyer_order_id","seller_order_id","btc",100.01,150.5,timestamp_ms};
+    ASSERT_TRUE(_trade_repository->save(other_instrument_trade));
+
+    auto trades = _trade_repository->get_trades_of_day("eth", timestamp_ms);
+    ASSERT_EQ(trades.size(), 2);
+    ASSERT_NE(trades[0].trade_id, trades[1].trade_id);
+    ASSERT_EQ(trades[0].buyer_id, "buyer_id_1");
+    ASSERT_EQ(trades[0].seller_order_id, "seller_order_id");
+    ASSERT_EQ(trades[0].instrument, "eth");
+    ASSERT_EQ(trades[0].timestamp_ms, timestamp_ms);
+    ASSERT_FLOAT_EQ(trades[0].volume, 100.01);
+    ASSERT_FLOAT_EQ(trades[0].price, 150.5);
 }
 
 int main(int argc, char **argv) {

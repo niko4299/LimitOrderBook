@@ -10,8 +10,8 @@
 
 class OrderBookInfoHandler {
     public:
-        explicit OrderBookInfoHandler(std::shared_ptr<Exchange>& exchange);
-    private:
+        explicit OrderBookInfoHandler(std::shared_ptr<Exchange> exchange);
+
         class SnapshotHandler : public seastar::httpd::handler_base{
             public:
                 explicit SnapshotHandler(OrderBookInfoHandler& parent);
@@ -20,13 +20,11 @@ class OrderBookInfoHandler {
 
                 OrderBookInfoHandler& _parent;
         };
-    public:
-        SnapshotHandler _snapshot_handler;
-        
+
     private:
         bool validate_parameter(const seastar::sstring &parameter, std::unique_ptr<seastar::http::request> &req, std::unique_ptr<seastar::http::reply> &rep, std::string message);
 
         bool validate_instrument_parameter(const seastar::sstring &parameter, std::unique_ptr<seastar::http::request> &req, std::unique_ptr<seastar::http::reply> &rep, std::string message);
 
-        std::shared_ptr<Exchange>& _exchange;
+        std::shared_ptr<Exchange> _exchange;
 };

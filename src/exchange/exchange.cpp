@@ -1,65 +1,51 @@
 #include "exchange.hpp"
 
+#include <boost/range/irange.hpp>
+#include <seastar/core/loop.hh>
+#include <seastar/core/smp.hh>
+
 Exchange::Exchange(
     std::vector<std::pair<std::string,float>>& instruments_info,
-    std::size_t ringbuffer_size_per_instrument,
-    std::shared_ptr<OrderRepository>& order_repository,
-    std::shared_ptr<TradeRepository>& trade_repository,
+    std::shared_ptr<IOrderStore> order_repository,
+    std::shared_ptr<ITradeStore> trade_repository,
     bool ignore_working_hours
-) {
-    for(std::size_t idx = 0; idx < instruments_info.size(); idx++){
-        _instrument_idx[instruments_info[idx].first] = idx;
-        _instruments.emplace(instruments_info[idx].first, std::make_shared<OrderBook>(instruments_info[idx].first, instruments_info[idx].second, order_repository, trade_repository));
+): _order_repo{order_repository}, _trade_repo{trade_repository} {
+    for(auto& [instrument, starting_price]: instruments_info){
+        add_instrument(instrument, starting_price);
     }
-    _thread_pool = std::make_unique<ThreadPool>(instruments_info.size(), ringbuffer_size_per_instrument);
-    _order_repo = order_repository;
-    _trade_repo = trade_repository;
+
     if(!ignore_working_hours){
-        _is_working_thread =  std::jthread(std::bind_front(&Exchange::is_working_thread, this));
+        schedule_session_event();
     }else{
         _working = true;
     }
 };
 
-Exchange::~Exchange(){
-    if(_is_working_thread.joinable()){
-        _is_working_thread.request_stop();
-        _is_working_thread.join();
-    }
-};
+seastar::future<OrderStatus> Exchange::add_order(std::string_view instrument, std::shared_ptr<Order>&& order){
+    auto idx = _instrument_idx.at(instrument);
+    auto orderbook = _orderbooks[idx].get();
 
-
-OrderStatus Exchange::add_order(std::string_view instrument, std::shared_ptr<Order>&& order){
-    auto& orderbook = _instruments[instrument];
-    auto thread_id = _instrument_idx[instrument];
-
-    auto future = enqueue_task(thread_id, [&orderbook, &order](){
-            return orderbook->add_order(std::move(order));;
-        });
-
-    return future.get();
-};
-
-OrderStatus Exchange::modify_order(std::string_view instrument, std::shared_ptr<Order>&& order){
-    auto& orderbook = _instruments[instrument];
-    auto thread_id = _instrument_idx[instrument];
-
-    auto future = enqueue_task(thread_id, [&orderbook, &order]() {
-                return orderbook->modify_order(std::move(order));;
+    return seastar::smp::submit_to(owner_shard(idx), [orderbook, order = std::move(order)]() mutable {
+        return orderbook->add_order(std::move(order));
     });
-
-    return future.get();
 };
 
-OrderStatus Exchange::cancel_order(std::string_view instrument, std::string_view order_id){
-    auto& orderbook = _instruments[instrument];
-    auto thread_id = _instrument_idx[instrument];
+seastar::future<OrderStatus> Exchange::modify_order(std::string_view instrument, std::shared_ptr<Order>&& order){
+    auto idx = _instrument_idx.at(instrument);
+    auto orderbook = _orderbooks[idx].get();
 
-    auto future = enqueue_task(thread_id, [&orderbook, &order_id]() {
-        return orderbook->cancel_order(std::move(order_id));
+    return seastar::smp::submit_to(owner_shard(idx), [orderbook, order = std::move(order)]() mutable {
+        return orderbook->modify_order(std::move(order));
     });
+};
 
-    return future.get();
+seastar::future<OrderStatus> Exchange::cancel_order(std::string_view instrument, std::string_view order_id){
+    auto idx = _instrument_idx.at(instrument);
+    auto orderbook = _orderbooks[idx].get();
+
+    return seastar::smp::submit_to(owner_shard(idx), [orderbook, order_id = std::string(order_id)]() {
+        return orderbook->cancel_order(order_id);
+    });
 };
 
 bool Exchange::add_instrument(std::string_view instrument, float starting_price){
@@ -67,14 +53,14 @@ bool Exchange::add_instrument(std::string_view instrument, float starting_price)
         return false;
     }
 
-    _instrument_idx[instrument] = _instruments.size();
-    _instruments.emplace(instrument, std::make_shared<OrderBook>(instrument, starting_price, _order_repo, _trade_repo));
-    
+    _orderbooks.push_back(std::make_unique<OrderBook>(instrument, starting_price, _order_repo, _trade_repo));
+    _instrument_idx[_orderbooks.back()->get_instrument()] = _orderbooks.size() - 1;
+
     return true;
 };
 
 bool Exchange::instrument_exists(std::string_view instrument){
-    if(_instruments.find(instrument) != _instruments.end()){
+    if(_instrument_idx.find(instrument) != _instrument_idx.end()){
         return true;
     }
 
@@ -82,87 +68,61 @@ bool Exchange::instrument_exists(std::string_view instrument){
 }
 
 std::optional<std::shared_ptr<Order>> Exchange::get_order(std::string_view order_id) {
-    return std::move(_order_repo->get(order_id));
+    return _order_repo->get(order_id);
 }
 
 // TODO: Refactor this to use snapshot repository (when implemented) and not orderbook directly.
-Snapshot Exchange::get_orderbook_snapshot(std::string_view instrument){
-    auto& orderbook = _instruments[instrument];
+seastar::future<Snapshot> Exchange::get_orderbook_snapshot(std::string_view instrument){
+    auto idx = _instrument_idx.at(instrument);
+    auto orderbook = _orderbooks[idx].get();
 
-    return orderbook->get_snapshot();
-}
-
-std::future<OrderStatus> Exchange::enqueue_task(std::uint32_t& thread_id, std::function<OrderStatus(void)>&& task_function){
-    auto task = std::packaged_task<OrderStatus()>(
-        std::move(task_function)
-    );
-
-    auto future = task.get_future();
-
-    _thread_pool->enqueue(thread_id,[t = std::make_shared<std::packaged_task<OrderStatus(void)>>(std::move(task))]() {(*t)();});
-
-    return future;
+    return seastar::smp::submit_to(owner_shard(idx), [orderbook]() {
+        return orderbook->get_snapshot();
+    });
 }
 
 bool Exchange::is_working(){
     return _working.load();
 }
 
-void Exchange::is_working_thread(std::stop_token s){
-    while(!s.stop_requested()){
-        std::time_t now = time(0);
-        std::tm* local_time = localtime(&now);
+seastar::future<> Exchange::check_date_orders(){
+    return seastar::parallel_for_each(boost::irange<std::size_t>(0, _orderbooks.size()), [this](std::size_t idx) {
+        auto orderbook = _orderbooks[idx].get();
 
-        int curr_h = local_time->tm_hour;
-        int curr_m = local_time->tm_min;
-
-        std::chrono::system_clock::time_point now_time_point = std::chrono::system_clock::now();
-        std::chrono::system_clock::time_point next_time_point;
-
-        if (curr_h < opening_h || (curr_h == opening_h && curr_m < opening_m)) {
-            std::tm target_time = *local_time;
-            target_time.tm_hour = opening_h;
-            target_time.tm_min = opening_m;
-            target_time.tm_sec = 0;
-            next_time_point = std::chrono::system_clock::from_time_t(std::mktime(&target_time));
-        } else if (curr_h < closing_h || (curr_h == closing_h && curr_m < closing_m)) {
-            std::tm target_time = *local_time;
-            target_time.tm_hour = opening_h;
-            target_time.tm_min = opening_m;
-            target_time.tm_sec = 0;
-            next_time_point = std::chrono::system_clock::from_time_t(std::mktime(&target_time));
-        } else {
-            std::tm target_time = *local_time;
-            auto dow = day_of_week(target_time.tm_mday, target_time.tm_mon, target_time.tm_year);
-            if(dow == 5 ){
-                target_time.tm_mday += 3;  // friday move 3 days
-            }else if(dow == 6){
-                target_time.tm_mday += 2;  // saturday move 2 days
-            } else{
-                target_time.tm_mday += 1;
-            }
-
-            target_time.tm_hour = opening_h;
-            target_time.tm_min = opening_m;
-            target_time.tm_sec = 0;
-            next_time_point = std::chrono::system_clock::from_time_t(mktime(&target_time));
-        }
-
-        std::chrono::duration<double> sleep_duration = next_time_point - now_time_point;
-
-        std::this_thread::sleep_for(sleep_duration);
-
-        if (curr_h == opening_h && curr_m == opening_m) {
-            _working = true;
-        } else if (curr_h == closing_h && curr_m == closing_m) {
-            _working = false; 
-            check_date_orders();
-        }
-    }
+        return seastar::smp::submit_to(owner_shard(idx), [orderbook]() {
+            orderbook->check_date_orders();
+        });
+    });
 };
 
-void Exchange::check_date_orders(){
-    for(auto&[instrument, orderbook]: _instruments){
-        orderbook->check_date_orders();
+seastar::future<> Exchange::stop(){
+    _session_timer.cancel();
+
+    return _gate.close();
+}
+
+unsigned Exchange::owner_shard(std::size_t idx){
+    return idx % seastar::smp::count;
+}
+
+void Exchange::schedule_session_event(){
+    auto now = std::time(0);
+    auto event = next_session_event(now, opening_h, opening_m, closing_h, closing_m);
+
+    _working = !event.open;
+    _session_timer.set_callback([this, open = event.open](){
+        on_session_event(open);
+    });
+    _session_timer.arm(std::chrono::seconds(event.time - now));
+}
+
+void Exchange::on_session_event(bool open){
+    if(!open){
+        _working = false;
+        (void)seastar::with_gate(_gate, [this](){
+            return check_date_orders();
+        });
     }
-};
+
+    schedule_session_event();
+}

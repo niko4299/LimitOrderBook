@@ -3,12 +3,14 @@ CREATE KEYSPACE orderbook WITH REPLICATION = { 'class' : 'NetworkTopologyStrateg
 USE orderbook;
 
 CREATE TABLE orderbook.trades (
+instrument text,
+trade_date date,
+timestamp timestamp,
+trade_id timeuuid,
 buyer_id text,
-seller_id text, 
+seller_id text,
 buyer_order_id text,
 seller_order_id text,
-instrument text, 
-timestamp time,
 volume float,
 price float,
-PRIMARY KEY((buyer_id, seller_id, timestamp)));
+PRIMARY KEY((instrument, trade_date), timestamp, trade_id));

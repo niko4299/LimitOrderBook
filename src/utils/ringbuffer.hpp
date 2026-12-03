@@ -1,73 +1,73 @@
 #pragma once
 
 #include<atomic>
+#include<cstdint>
 #include<memory>
-#include<array>
+#include<thread>
 
 template<typename T>
 class RingBuffer final {
 
     public:
 
-        RingBuffer(std::size_t capacity): _capacity{capacity}, _data(std::make_unique<T[]>(capacity)) {
-            _read_pos.store(0);
-            _write_pos.store(0);
+        RingBuffer(std::size_t capacity): _capacity{capacity}, _cells(std::make_unique<Cell[]>(capacity)) {
+            for (std::size_t i = 0; i < capacity; i++) {
+                _cells[i].sequence.store(i, std::memory_order_relaxed);
+            }
         }
 
         ~RingBuffer() = default;
 
         template <typename Arg>
         void push(Arg&& value){
-            std::uint64_t write_pos;
-            std::uint64_t next_write_pos;
+            auto write_pos = _write_pos.load(std::memory_order_relaxed);
             while(true){
-                write_pos = _write_pos.load(std::memory_order_relaxed);
-                next_write_pos = write_pos + 1;
-                if (next_write_pos == _read_pos_cache) {
-                    _read_pos_cache = _read_pos.load(std::memory_order_acquire);
-                    if (next_write_pos != _read_pos_cache) {
-                        break;
+                auto& cell = _cells[write_pos % _capacity];
+                auto sequence = cell.sequence.load(std::memory_order_acquire);
+                auto diff = static_cast<std::int64_t>(sequence) - static_cast<std::int64_t>(write_pos);
+                if (diff == 0) {
+                    if (_write_pos.compare_exchange_weak(write_pos, write_pos + 1, std::memory_order_relaxed)) {
+                        cell.value = T(std::forward<Arg>(value));
+                        cell.sequence.store(write_pos + 1, std::memory_order_release);
+                        return;
                     }
-                } else{
-                    break;
+                } else if (diff < 0) {
+                    std::this_thread::yield();
+                    write_pos = _write_pos.load(std::memory_order_relaxed);
+                } else {
+                    write_pos = _write_pos.load(std::memory_order_relaxed);
                 }
             }
-
-            _data[write_pos] = T(std::forward<Arg>(value));
-            
-            if(next_write_pos == _capacity){
-                next_write_pos = 0;
-            }
-
-            _write_pos.store(next_write_pos, std::memory_order_release);
-            return; 
         }
 
         bool pop(T& value){
             auto read_pos = _read_pos.load(std::memory_order_relaxed);
-            if (read_pos == _write_pos_cache) {
-                _write_pos_cache = _write_pos.load(std::memory_order_acquire);
-                if (read_pos == _write_pos_cache) {
+            while(true){
+                auto& cell = _cells[read_pos % _capacity];
+                auto sequence = cell.sequence.load(std::memory_order_acquire);
+                auto diff = static_cast<std::int64_t>(sequence) - static_cast<std::int64_t>(read_pos + 1);
+                if (diff == 0) {
+                    if (_read_pos.compare_exchange_weak(read_pos, read_pos + 1, std::memory_order_relaxed)) {
+                        value = std::move(cell.value);
+                        cell.sequence.store(read_pos + _capacity, std::memory_order_release);
+                        return true;
+                    }
+                } else if (diff < 0) {
                     return false;
+                } else {
+                    read_pos = _read_pos.load(std::memory_order_relaxed);
                 }
             }
-
-            value = std::move(_data[read_pos++]);
-            
-            if(read_pos == _capacity){
-                read_pos = 0;
-            }
-
-            _read_pos.store(read_pos, std::memory_order_release);
-            return true;
         }
 
-
     private:
+        struct Cell {
+            std::atomic<std::uint64_t> sequence;
+            T value;
+        };
+
         std::uint64_t _capacity;
-        std::atomic<std::uint64_t> _read_pos;
-        std::uint64_t _read_pos_cache{0};
-        std::atomic<std::uint64_t> _write_pos;
-        std::uint64_t _write_pos_cache{0};
-        std::unique_ptr<T[]> _data;
+        std::unique_ptr<Cell[]> _cells;
+        alignas(64) std::atomic<std::uint64_t> _write_pos{0};
+        alignas(64) std::atomic<std::uint64_t> _read_pos{0};
 };

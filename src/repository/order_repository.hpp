@@ -10,12 +10,13 @@
 
 #include "../data_structures/order.hpp"
 #include "../utils/ringbuffer.hpp"
+#include "stores.hpp"
 
 
 constexpr const char *OrderColumnFamily = "order";
 constexpr const char *DefaultColumnFamily = "default";
 
-class OrderRepository{
+class OrderRepository : public IOrderStore{
     
     public:
         
@@ -30,11 +31,11 @@ class OrderRepository{
 
         bool remove(std::string_view order_id);
 
-        std::optional<std::shared_ptr<Order>> get(std::string_view order_id);
+        std::optional<std::shared_ptr<Order>> get(std::string_view order_id) override;
 
-        std::vector<std::shared_ptr<Order>> get_all();
+        std::vector<std::shared_ptr<Order>> get_all() override;
 
-        void enqueue(std::shared_ptr<Order>& order) const;
+        void enqueue(std::shared_ptr<Order>& order) const override;
 
         OrderRepository(OrderRepository const &) = delete;
         OrderRepository(OrderRepository &&) = delete;
