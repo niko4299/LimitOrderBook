@@ -12,6 +12,7 @@
 #include <boost/archive/text_iarchive.hpp>
 #include <boost/archive/text_oarchive.hpp>
 #include <boost/serialization/shared_ptr.hpp>
+#include <boost/serialization/version.hpp>
 
 #include "enums.hpp"
 
@@ -111,6 +112,9 @@ class Order final {
         template<class Archive>
         void serialize(Archive &a, const unsigned version){
           a & _id & _instrument & _user_id &  _timestamp & _qty & _current_qty & _price & _cancelled & _side & _type & _params & _expire_time;
+          if(version >= 1){
+            a & _stop_price;
+          }
         }
 
 
@@ -131,6 +135,8 @@ class Order final {
         OrderType _type;
         std::time_t _expire_time;
 };
+
+BOOST_CLASS_VERSION(Order, 1)
 
 class OrderComparator {
     

@@ -115,6 +115,62 @@ TEST_F(OrderFixture, TestSerializationDesrialization){
     ASSERT_EQ(order_from_db->get_id(), order->get_id());
 }
 
+TEST_F(OrderFixture, TestSerializationKeepsStopPrice){
+    std::ostringstream oss;
+    boost::archive::text_oarchive oa(oss);
+    oa << order;
+
+    std::shared_ptr<Order> order_from_db;
+    std::istringstream iss(oss.str());
+    boost::archive::text_iarchive ia(iss);
+    ia >> order_from_db;
+
+    ASSERT_FLOAT_EQ(order_from_db->get_stop_price(), 1100.02);
+    ASSERT_TRUE(order_from_db->has_param(OrderParams::STOP));
+}
+
+class OrderWithoutStopPrice {
+  public:
+    std::string id{"old_order_id"};
+    std::string instrument{"f_instrument"};
+    std::string user_id{"test_user"};
+    std::time_t timestamp{1700000000};
+    float qty{10};
+    float current_qty{4};
+    float price{100};
+    bool cancelled{false};
+    Side side{Side::SELL};
+    OrderType type{OrderType::LIMIT};
+    OrderParams params{OrderParams::GTC};
+    std::time_t expire_time{1800000000};
+
+    template<class Archive>
+    void serialize(Archive &a, const unsigned version){
+      a & id & instrument & user_id & timestamp & qty & current_qty & price & cancelled & side & type & params & expire_time;
+    }
+};
+
+TEST(OrderVersionTest, TestDeserializationWithoutStopPrice){
+    auto old_order = std::make_shared<OrderWithoutStopPrice>();
+    std::ostringstream oss;
+    boost::archive::text_oarchive oa(oss);
+    oa << old_order;
+
+    std::shared_ptr<Order> order_from_db;
+    std::istringstream iss(oss.str());
+    boost::archive::text_iarchive ia(iss);
+    ia >> order_from_db;
+
+    ASSERT_EQ(order_from_db->get_id(), "old_order_id");
+    ASSERT_EQ(order_from_db->get_user_id(), "test_user");
+    ASSERT_FLOAT_EQ(order_from_db->get_initial_qty(), 10);
+    ASSERT_FLOAT_EQ(order_from_db->get_qty(), 4);
+    ASSERT_FLOAT_EQ(order_from_db->get_price(), 100);
+    ASSERT_FLOAT_EQ(order_from_db->get_stop_price(), 0);
+    ASSERT_FALSE(order_from_db->is_buy());
+    ASSERT_EQ(order_from_db->get_expire_time(), 1800000000);
+}
+
 int main(int argc, char **argv) {
   ::testing::InitGoogleTest(&argc, argv);
   return RUN_ALL_TESTS();
